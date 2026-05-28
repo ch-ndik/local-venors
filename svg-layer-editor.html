@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SVG Layer Editor</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#13131f;--panel:#1a1a2e;--panel2:#0f1929;--panel3:#1e2a3a;
+  --accent:#7c6af7;--accent2:#e94560;--text:#e8e8f0;--text2:#8890a8;
+  --border:#252540;--hover:#1e2240;--sel:#1a2f55;--grip:#363654;
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px}
+
+/* Header */
+header{background:var(--panel);border-bottom:1px solid var(--border);padding:10px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0;height:48px}
+header h1{font-size:15px;font-weight:700;letter-spacing:.3px;color:var(--text);margin-right:4px}
+.logo{width:24px;height:24px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+.sep{width:1px;height:24px;background:var(--border);margin:0 4px}
+.btn{padding:6px 12px;border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500;transition:all .15s;white-space:nowrap}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:#9585ff}
+.btn-secondary{background:var(--panel3);color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{background:var(--hover);border-color:var(--accent)}
+.btn-sm{padding:3px 8px;font-size:11px}
+.btn-icon{width:28px;height:28px;padding:0;display:flex;align-items:center;justify-content:center;font-size:14px}
+#file-info{margin-left:auto;font-size:11px;color:var(--text2);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Layout */
+.main{display:flex;flex:1;overflow:hidden}
+
+/* Panels */
+.panel{background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
+.panel-hdr{padding:8px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--text2);border-bottom:1px solid var(--border);flex-shrink:0;display:flex;align-items:center;gap:6px}
+.panel-body{flex:1;overflow-y:auto;overflow-x:hidden}
+
+/* Layers panel */
+#pnl-layers{width:220px;flex-shrink:0;border-right:1px solid var(--border)}
+.layer-row{display:flex;align-items:center;gap:4px;padding:5px 8px;cursor:pointer;user-select:none;transition:background .1s;border-bottom:1px solid transparent}
+.layer-row:hover{background:var(--hover)}
+.layer-row.active{background:var(--sel);border-bottom-color:var(--accent)}
+.l-indent{flex-shrink:0}
+.l-arrow{width:14px;height:14px;background:none;border:none;color:var(--text2);cursor:pointer;font-size:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;opacity:.7}
+.l-arrow:hover{opacity:1}
+.l-icon{font-size:11px;flex-shrink:0;opacity:.8}
+.l-name{font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.l-eye{width:18px;height:18px;background:none;border:none;color:var(--text2);cursor:pointer;font-size:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;opacity:.5;transition:opacity .1s}
+.l-eye:hover{opacity:1}
+.l-eye.off{opacity:.2}
+#layers-empty{padding:16px;text-align:center;color:var(--text2);font-size:11px;opacity:.5;line-height:1.6}
+
+/* Canvas */
+#canvas-area{flex:1;background:#0c0c18;overflow:auto;position:relative;display:flex;align-items:flex-start;justify-content:flex-start}
+#canvas-wrap{position:relative;display:inline-block;margin:24px}
+#svg-host{display:block}
+#svg-host svg{display:block}
+
+/* Upload overlay */
+#drop-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.drop-box{border:2px dashed var(--border);border-radius:16px;padding:60px 80px;text-align:center;cursor:pointer;transition:all .2s;background:rgba(124,106,247,.03)}
+.drop-box:hover,.drop-box.over{border-color:var(--accent);background:rgba(124,106,247,.07)}
+.drop-icon{font-size:48px;margin-bottom:16px}
+.drop-title{font-size:15px;color:var(--text2);margin-bottom:6px}
+.drop-sub{font-size:11px;color:var(--text2);opacity:.5}
+
+/* SVG element selection highlight */
+.svg-sel{filter:drop-shadow(0 0 4px #7c6af7) drop-shadow(0 0 2px #7c6af7) !important}
+
+/* Properties panel */
+#pnl-props{width:272px;flex-shrink:0;border-left:1px solid var(--border)}
+.no-sel{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:8px;color:var(--text2);font-size:12px;opacity:.4;padding:20px;text-align:center}
+
+/* Accordion sections */
+.acc-sec{border-bottom:1px solid var(--border)}
+.acc-hdr{padding:8px 12px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.6px}
+.acc-hdr:hover{background:var(--hover)}
+.acc-hdr .arr{font-size:9px;transition:transform .15s}
+.acc-sec.closed .arr{transform:rotate(-90deg)}
+.acc-sec.closed .acc-body{display:none}
+.acc-body{padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+
+/* Form controls */
+.prop-row{display:flex;align-items:center;gap:8px}
+.lbl{font-size:11px;color:var(--text2);width:72px;flex-shrink:0}
+.ctrl{flex:1;display:flex;align-items:center;gap:5px}
+input[type=range]{-webkit-appearance:none;width:100%;height:3px;background:var(--grip);border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;background:var(--accent);border-radius:50%;cursor:pointer;box-shadow:0 0 4px rgba(124,106,247,.5)}
+input[type=color]{width:30px;height:22px;border:1px solid var(--border);border-radius:4px;cursor:pointer;padding:1px 2px;background:var(--panel3)}
+input[type=text],input[type=number],select{background:var(--panel3);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:3px 7px;font-size:11px;width:100%;outline:none}
+input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--accent)}
+.val{font-size:10px;color:var(--text2);min-width:28px;text-align:right;flex-shrink:0}
+.badge{font-size:10px;background:var(--panel3);border:1px solid var(--border);border-radius:3px;padding:1px 5px;color:var(--text2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.sub-lbl{font-size:10px;color:var(--text2);margin-bottom:2px}
+
+/* Stops */
+.stop-item{display:flex;align-items:center;gap:5px;background:var(--panel3);border:1px solid var(--border);border-radius:6px;padding:6px 8px}
+.stop-item input[type=number]{width:48px}
+.grad-bar{height:18px;border-radius:4px;border:1px solid var(--border);margin-bottom:8px}
+.stops-wrap{display:flex;flex-direction:column;gap:6px}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--grip)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">✦</div>
+  <h1>SVG Layer Editor</h1>
+  <div class="sep"></div>
+  <label class="btn btn-primary" for="svg-file-input">Upload SVG</label>
+  <input type="file" id="svg-file-input" accept=".svg,image/svg+xml" style="display:none">
+  <button class="btn btn-secondary" id="btn-export" disabled>Export SVG</button>
+  <button class="btn btn-secondary" id="btn-reset" style="display:none">Reset</button>
+  <span id="file-info"></span>
+</header>
+
+<div class="main">
+  <div class="panel" id="pnl-layers">
+    <div class="panel-hdr">
+      <span>Layers</span>
+    </div>
+    <div class="panel-body" id="layers-list">
+      <div id="layers-empty">Upload an SVG<br>to see layers</div>
+    </div>
+  </div>
+
+  <div id="canvas-area">
+    <div id="drop-overlay">
+      <div class="drop-box" id="drop-target">
+        <div class="drop-icon">🎨</div>
+        <div class="drop-title">Drop your SVG here</div>
+        <div class="drop-sub">or click Upload SVG above</div>
+      </div>
+    </div>
+    <div id="canvas-wrap" style="display:none">
+      <div id="svg-host"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="pnl-props">
+    <div class="panel-hdr">Properties</div>
+    <div class="panel-body" id="props-body">
+      <div class="no-sel">
+        <span style="font-size:28px;opacity:.3">◈</span>
+        Select a layer to<br>edit its properties
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let svgRoot = null;
+let selEl = null;
+const nodeMap = new Map(); // SVGElement → {item, vis, children-wrap}
+let nc = 0;
+
+const SVG_ELS = new Set(['g','rect','circle','ellipse','path','polygon',
+  'polyline','line','text','tspan','image','use','symbol']);
+
+// ─── Upload / Drop ────────────────────────────────────────────────────────────
+document.getElementById('svg-file-input').addEventListener('change', e => {
+  if (e.target.files[0]) loadFile(e.target.files[0]);
+});
+
+const canvasArea = document.getElementById('canvas-area');
+canvasArea.addEventListener('dragover', e => { e.preventDefault(); document.getElementById('drop-target').classList.add('over'); });
+canvasArea.addEventListener('dragleave', () => document.getElementById('drop-target').classList.remove('over'));
+canvasArea.addEventListener('drop', e => {
+  e.preventDefault();
+  document.getElementById('drop-target').classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f && (f.type === 'image/svg+xml' || f.name.endsWith('.svg'))) loadFile(f);
+});
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => parseSVG(ev.target.result, file.name, file.size);
+  reader.readAsText(file);
+}
+
+function parseSVG(text, name, size) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(text, 'image/svg+xml');
+  const root = doc.documentElement;
+  if (root.tagName !== 'svg') { alert('Not a valid SVG file.'); return; }
+
+  const host = document.getElementById('svg-host');
+  host.innerHTML = '';
+  const clone = root.cloneNode(true);
+
+  // Ensure SVG has explicit dimensions for display
+  const vb = clone.getAttribute('viewBox');
+  let svgW = clone.getAttribute('width');
+  let svgH = clone.getAttribute('height');
+  if ((!svgW || !svgH) && vb) {
+    const p = vb.trim().split(/[\s,]+/);
+    if (!svgW) { clone.setAttribute('width', p[2]); svgW = p[2]; }
+    if (!svgH) { clone.setAttribute('height', p[3]); svgH = p[3]; }
+  }
+  // Cap display width reasonably
+  const dispW = Math.min(parseFloat(svgW) || 800, 1400);
+  clone.style.maxWidth = dispW + 'px';
+
+  host.appendChild(clone);
+  svgRoot = host.querySelector('svg');
+  svgRoot.style.cursor = 'default';
+  svgRoot.addEventListener('click', onCanvasClick);
+
+  // Show canvas
+  document.getElementById('drop-overlay').style.display = 'none';
+  document.getElementById('canvas-wrap').style.display = 'block';
+  document.getElementById('btn-export').disabled = false;
+  document.getElementById('btn-reset').style.display = '';
+  document.getElementById('file-info').textContent = name + ' · ' + fmtSize(size);
+
+  nodeMap.clear(); nc = 0; selEl = null;
+  buildTree();
+  showNoSel();
+}
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  if (!confirm('Reset all changes? This will reload from the uploaded file.')) return;
+  document.getElementById('svg-file-input').value = '';
+  document.getElementById('svg-host').innerHTML = '';
+  document.getElementById('layers-list').innerHTML = '<div id="layers-empty">Upload an SVG<br>to see layers</div>';
+  document.getElementById('drop-overlay').style.display = '';
+  document.getElementById('canvas-wrap').style.display = 'none';
+  document.getElementById('btn-export').disabled = true;
+  document.getElementById('btn-reset').style.display = 'none';
+  document.getElementById('file-info').textContent = '';
+  showNoSel();
+  svgRoot = null; selEl = null;
+});
+
+function fmtSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+// ─── Layer Tree ───────────────────────────────────────────────────────────────
+function buildTree() {
+  const list = document.getElementById('layers-list');
+  list.innerHTML = '';
+  for (const child of svgRoot.children) walkNode(child, 0, list);
+  if (!list.children.length) {
+    list.innerHTML = '<div id="layers-empty">No editable layers found</div>';
+  }
+}
+
+function walkNode(el, depth, container) {
+  if (!el || el.nodeType !== 1) return;
+  const tag = el.tagName?.toLowerCase();
+  if (!SVG_ELS.has(tag)) return;
+  if (tag === 'defs') return;
+
+  const hasKids = tag === 'g' && [...el.children].some(c => SVG_ELS.has(c.tagName?.toLowerCase()));
+  const label = el.id || el.getAttribute('inkscape:label') || el.getAttribute('data-name') || makeLabel(tag, el);
+
+  const row = document.createElement('div');
+  row.className = 'layer-row';
+
+  const indent = document.createElement('div');
+  indent.className = 'l-indent';
+  indent.style.width = (depth * 14) + 'px';
+
+  const arrow = document.createElement('button');
+  arrow.className = 'l-arrow';
+  arrow.textContent = hasKids ? '▾' : '';
+  arrow.style.visibility = hasKids ? '' : 'hidden';
+
+  const icon = document.createElement('span');
+  icon.className = 'l-icon';
+  icon.textContent = layerIcon(tag);
+
+  const name = document.createElement('span');
+  name.className = 'l-name';
+  name.textContent = label;
+  name.title = label;
+
+  const eye = document.createElement('button');
+  eye.className = 'l-eye';
+  eye.textContent = '👁';
+  eye.title = 'Toggle visibility';
+
+  row.append(indent, arrow, icon, name, eye);
+  container.appendChild(row);
+
+  let kidWrap = null;
+  if (hasKids) {
+    kidWrap = document.createElement('div');
+    container.appendChild(kidWrap);
+    for (const c of el.children) walkNode(c, depth + 1, kidWrap);
+    arrow.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const open = kidWrap.style.display !== 'none';
+      kidWrap.style.display = open ? 'none' : '';
+      arrow.textContent = open ? '▸' : '▾';
+    });
+  }
+
+  nodeMap.set(el, { item: row, eye, name });
+
+  let vis = true;
+  eye.addEventListener('click', ev => {
+    ev.stopPropagation();
+    vis = !vis;
+    el.style.display = vis ? '' : 'none';
+    eye.classList.toggle('off', !vis);
+    eye.title = vis ? 'Hide' : 'Show';
+  });
+
+  row.addEventListener('click', ev => {
+    if (ev.target === eye) return;
+    selectEl(el);
+  });
+}
+
+function layerIcon(tag) {
+  return {g:'📁',rect:'▭',circle:'◯',ellipse:'⬭',path:'✏',polygon:'⬡',
+    polyline:'〜',line:'╱',text:'T',tspan:'t',image:'🖼',use:'⧉',symbol:'◈'}[tag] || '◆';
+}
+
+function makeLabel(tag, el) {
+  if (tag === 'text') return '"' + (el.textContent||'').slice(0,16).trim() + '"';
+  const cls = el.getAttribute('class');
+  return cls ? `${tag}.${cls.split(' ')[0]}` : tag + '-' + (++nc);
+}
+
+// ─── Selection ────────────────────────────────────────────────────────────────
+function selectEl(el) {
+  if (selEl) {
+    selEl.classList.remove('svg-sel');
+    nodeMap.get(selEl)?.item.classList.remove('active');
+  }
+  selEl = el;
+  el.classList.add('svg-sel');
+  const node = nodeMap.get(el);
+  if (node) { node.item.classList.add('active'); node.item.scrollIntoView({block:'nearest'}); }
+  buildProps(el);
+}
+
+function onCanvasClick(ev) {
+  let t = ev.target;
+  while (t && t !== svgRoot) {
+    if (nodeMap.has(t)) { selectEl(t); return; }
+    t = t.parentElement;
+  }
+}
+
+// ─── Properties Panel ─────────────────────────────────────────────────────────
+function showNoSel() {
+  document.getElementById('props-body').innerHTML =
+    '<div class="no-sel"><span style="font-size:28px;opacity:.3">◈</span>Select a layer to<br>edit its properties</div>';
+}
+
+function buildProps(el) {
+  const body = document.getElementById('props-body');
+  body.innerHTML = '';
+  body.append(
+    secInfo(el),
+    secOpacity(el),
+    secFillStroke(el),
+    secGradient(el),
+    secTransform(el),
+    secMask(el)
+  );
+}
+
+// ── Section: Info ─────────────────────────────────────────────────────────────
+function secInfo(el) {
+  const s = mkSec('Element');
+  const tag = el.tagName.toLowerCase();
+  const row = document.createElement('div');
+  row.innerHTML = `
+    <div class="prop-row"><span class="lbl">Type</span><span class="badge">${tag}</span></div>
+    <div class="prop-row" style="margin-top:8px"><span class="lbl">ID / Label</span>
+      <div class="ctrl"><input type="text" id="p-id" value="${escAttr(el.id||'')}" placeholder="(none)"></div>
+    </div>`;
+  s.body.appendChild(row);
+  s.body.querySelector('#p-id').addEventListener('change', ev => {
+    el.id = ev.target.value;
+    const nd = nodeMap.get(el);
+    if (nd) { nd.name.textContent = ev.target.value || makeLabel(tag, el); nd.name.title = nd.name.textContent; }
+  });
+  return s.sec;
+}
+
+// ── Section: Opacity ──────────────────────────────────────────────────────────
+function secOpacity(el) {
+  const s = mkSec('Opacity & Transparency');
+  const op = parseFloat(getAttr(el,'opacity') ?? '1');
+  const fo = parseFloat(getAttr(el,'fill-opacity') ?? '1');
+  const so = parseFloat(getAttr(el,'stroke-opacity') ?? '1');
+
+  s.body.innerHTML = `
+    <div class="prop-row">
+      <span class="lbl">Element</span>
+      <div class="ctrl"><input type="range" id="p-op" min="0" max="1" step=".01" value="${op}">
+        <span class="val" id="p-op-v">${pct(op)}</span></div>
+    </div>
+    <div class="prop-row">
+      <span class="lbl">Fill α</span>
+      <div class="ctrl"><input type="range" id="p-fo" min="0" max="1" step=".01" value="${fo}">
+        <span class="val" id="p-fo-v">${pct(fo)}</span></div>
+    </div>
+    <div class="prop-row">
+      <span class="lbl">Stroke α</span>
+      <div class="ctrl"><input type="range" id="p-so" min="0" max="1" step=".01" value="${so}">
+        <span class="val" id="p-so-v">${pct(so)}</span></div>
+    </div>`;
+
+  s.body.querySelector('#p-op').addEventListener('input', ev => {
+    el.setAttribute('opacity', ev.target.value);
+    s.body.querySelector('#p-op-v').textContent = pct(ev.target.value);
+  });
+  s.body.querySelector('#p-fo').addEventListener('input', ev => {
+    el.setAttribute('fill-opacity', ev.target.value);
+    s.body.querySelector('#p-fo-v').textContent = pct(ev.target.value);
+  });
+  s.body.querySelector('#p-so').addEventListener('input', ev => {
+    el.setAttribute('stroke-opacity', ev.target.value);
+    s.body.querySelector('#p-so-v').textContent = pct(ev.target.value);
+  });
+  return s.sec;
+}
+
+// ── Section: Fill & Stroke ────────────────────────────────────────────────────
+function secFillStroke(el) {
+  const s = mkSec('Fill & Stroke');
+  const fill = getAttr(el,'fill') ?? '#000000';
+  const stroke = getAttr(el,'stroke') ?? 'none';
+  const sw = getAttr(el,'stroke-width') ?? '1';
+
+  const fillGrad = fill.startsWith('url(');
+  const strokeGrad = stroke.startsWith('url(');
+  const fillColor = fillGrad || fill==='none' ? '#000000' : toHex(fill);
+  const strokeColor = strokeGrad || stroke==='none' ? '#000000' : toHex(stroke);
+
+  s.body.innerHTML = `
+    <div class="prop-row">
+      <span class="lbl">Fill</span>
+      <div class="ctrl" style="gap:5px">
+        <input type="color" id="p-fill-c" value="${fillColor}" ${fillGrad?'disabled':''}>
+        <select id="p-fill-t" style="flex:1">
+          <option value="color" ${!fillGrad&&fill!=='none'?'selected':''}>Color</option>
+          <option value="none" ${fill==='none'?'selected':''}>None</option>
+          <option value="gradient" ${fillGrad?'selected':''}>Gradient ↓</option>
+        </select>
+      </div>
+    </div>
+    <div class="prop-row">
+      <span class="lbl">Stroke</span>
+      <div class="ctrl" style="gap:5px">
+        <input type="color" id="p-stroke-c" value="${strokeColor}" ${strokeGrad?'disabled':''}>
+        <select id="p-stroke-t" style="flex:1">
+          <option value="color" ${!strokeGrad&&stroke!=='none'?'selected':''}>Color</option>
+          <option value="none" ${stroke==='none'?'selected':''}>None</option>
+        </select>
+      </div>
+    </div>
+    <div class="prop-row">
+      <span class="lbl">Stroke W</span>
+      <div class="ctrl"><input type="number" id="p-sw" value="${sw}" min="0" step=".5" style="width:70px"></div>
+    </div>`;
+
+  s.body.querySelector('#p-fill-c').addEventListener('input', ev => el.setAttribute('fill', ev.target.value));
+  s.body.querySelector('#p-stroke-c').addEventListener('input', ev => el.setAttribute('stroke', ev.target.value));
+  s.body.querySelector('#p-sw').addEventListener('input', ev => el.setAttribute('stroke-width', ev.target.value));
+
+  s.body.querySelector('#p-fill-t').addEventListener('change', ev => {
+    const v = ev.target.value;
+    if (v === 'none') el.setAttribute('fill','none');
+    else if (v === 'color') el.setAttribute('fill', s.body.querySelector('#p-fill-c').value);
+  });
+  s.body.querySelector('#p-stroke-t').addEventListener('change', ev => {
+    const v = ev.target.value;
+    if (v === 'none') el.setAttribute('stroke','none');
+    else el.setAttribute('stroke', s.body.querySelector('#p-stroke-c').value);
+  });
+  return s.sec;
+}
+
+// ── Section: Gradient ─────────────────────────────────────────────────────────
+function secGradient(el) {
+  const s = mkSec('Gradient Editor');
+  renderGradientSection(s.body, el);
+  return s.sec;
+}
+
+function renderGradientSection(container, el) {
+  container.innerHTML = '';
+  const defs = svgRoot.querySelector('defs');
+  const allGrads = defs ? [...defs.querySelectorAll('linearGradient,radialGradient')] : [];
+  const fill = getAttr(el,'fill') ?? '';
+  const gradId = extractUrl(fill);
+  const activeGrad = gradId ? svgRoot.getElementById(gradId) : null;
+
+  const selRow = document.createElement('div');
+  selRow.innerHTML = `
+    <div class="prop-row" style="margin-bottom:8px">
+      <span class="lbl">Apply</span>
+      <div class="ctrl">
+        <select id="g-sel" style="flex:1">
+          <option value="">— none —</option>
+          ${allGrads.map(g=>`<option value="${g.id}" ${g.id===gradId?'selected':''}>${g.id} (${g.tagName==='linearGradient'?'linear':'radial'})</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div style="display:flex;gap:5px;margin-bottom:10px">
+      <button class="btn btn-secondary btn-sm" id="g-new-lin">+ Linear</button>
+      <button class="btn btn-secondary btn-sm" id="g-new-rad">+ Radial</button>
+    </div>
+    <div id="g-editor"></div>`;
+  container.appendChild(selRow);
+
+  selRow.querySelector('#g-sel').addEventListener('change', ev => {
+    if (ev.target.value) el.setAttribute('fill', `url(#${ev.target.value})`);
+    else el.setAttribute('fill','#000000');
+    renderGradientSection(container, el);
+  });
+  selRow.querySelector('#g-new-lin').addEventListener('click', () => {
+    createGradient(el, 'linear');
+    renderGradientSection(container, el);
+  });
+  selRow.querySelector('#g-new-rad').addEventListener('click', () => {
+    createGradient(el, 'radial');
+    renderGradientSection(container, el);
+  });
+
+  if (activeGrad) renderGradEditor(selRow.querySelector('#g-editor'), activeGrad, container, el);
+}
+
+function renderGradEditor(container, grad, parentContainer, el) {
+  container.innerHTML = '';
+
+  const isLin = grad.tagName === 'linearGradient';
+  const stops = resolveStops(grad);
+
+  const bar = document.createElement('div');
+  bar.className = 'grad-bar';
+  bar.id = 'g-bar';
+  bar.style.background = buildCSSGrad(grad, stops);
+  container.appendChild(bar);
+
+  const typeRow = document.createElement('div');
+  typeRow.className = 'prop-row';
+  typeRow.innerHTML = `<span class="lbl">Type</span>
+    <div class="ctrl">
+      <select id="g-type">
+        <option value="linear" ${isLin?'selected':''}>Linear</option>
+        <option value="radial" ${!isLin?'selected':''}>Radial</option>
+      </select>
+    </div>`;
+  container.appendChild(typeRow);
+
+  typeRow.querySelector('#g-type').addEventListener('change', ev => {
+    const newGrad = swapGradType(grad, ev.target.value === 'linear' ? 'linearGradient' : 'radialGradient');
+    grad = newGrad;
+    renderGradEditor(container, grad, parentContainer, el);
+  });
+
+  const coordDiv = document.createElement('div');
+  coordDiv.style.marginTop = '8px';
+  if (isLin) {
+    const x1 = grad.getAttribute('x1')||'0%', y1=grad.getAttribute('y1')||'0%';
+    const x2 = grad.getAttribute('x2')||'100%', y2=grad.getAttribute('y2')||'0%';
+    const ang = computeAngle(x1,y1,x2,y2);
+    coordDiv.innerHTML = `
+      <div class="prop-row" style="margin-bottom:6px">
+        <span class="lbl">Angle</span>
+        <div class="ctrl">
+          <input type="range" id="g-ang" min="0" max="360" value="${ang}">
+          <span class="val" id="g-ang-v">${ang}°</span>
+        </div>
+      </div>
+      <div class="grid2" style="margin-bottom:6px">
+        <div><div class="sub-lbl">x1</div><input type="text" id="g-x1" value="${x1}"></div>
+        <div><div class="sub-lbl">y1</div><input type="text" id="g-y1" value="${y1}"></div>
+        <div><div class="sub-lbl">x2</div><input type="text" id="g-x2" value="${x2}"></div>
+        <div><div class="sub-lbl">y2</div><input type="text" id="g-y2" value="${y2}"></div>
+      </div>`;
+    container.appendChild(coordDiv);
+
+    coordDiv.querySelector('#g-ang').addEventListener('input', ev => {
+      const a = parseInt(ev.target.value);
+      coordDiv.querySelector('#g-ang-v').textContent = a + '°';
+      const c = angToCoords(a);
+      grad.setAttribute('x1',c.x1); grad.setAttribute('y1',c.y1);
+      grad.setAttribute('x2',c.x2); grad.setAttribute('y2',c.y2);
+      coordDiv.querySelector('#g-x1').value=c.x1; coordDiv.querySelector('#g-y1').value=c.y1;
+      coordDiv.querySelector('#g-x2').value=c.x2; coordDiv.querySelector('#g-y2').value=c.y2;
+      updateGradBar(grad, resolveStops(grad));
+    });
+    ['x1','y1','x2','y2'].forEach(a => {
+      coordDiv.querySelector(`#g-${a}`).addEventListener('change', ev => {
+        grad.setAttribute(a, ev.target.value);
+        updateGradBar(grad, resolveStops(grad));
+      });
+    });
+  } else {
+    const cx=grad.getAttribute('cx')||'50%', cy=grad.getAttribute('cy')||'50%';
+    const r=grad.getAttribute('r')||'50%', fx=grad.getAttribute('fx')||cx, fy=grad.getAttribute('fy')||cy;
+    coordDiv.innerHTML = `
+      <div class="grid2" style="margin-bottom:6px">
+        <div><div class="sub-lbl">cx</div><input type="text" id="g-cx" value="${cx}"></div>
+        <div><div class="sub-lbl">cy</div><input type="text" id="g-cy" value="${cy}"></div>
+        <div><div class="sub-lbl">r</div><input type="text" id="g-r" value="${r}"></div>
+        <div><div class="sub-lbl">fx</div><input type="text" id="g-fx" value="${fx}"></div>
+      </div>`;
+    container.appendChild(coordDiv);
+    ['cx','cy','r','fx','fy'].forEach(a => {
+      coordDiv.querySelector(`#g-${a}`)?.addEventListener('change', ev => {
+        grad.setAttribute(a, ev.target.value);
+        updateGradBar(grad, resolveStops(grad));
+      });
+    });
+  }
+
+  const stopsHdr = document.createElement('div');
+  stopsHdr.style.cssText = 'font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);margin:8px 0 5px';
+  stopsHdr.textContent = 'Color Stops';
+  container.appendChild(stopsHdr);
+
+  const stopsWrap = document.createElement('div');
+  stopsWrap.className = 'stops-wrap';
+  stopsWrap.id = 'g-stops';
+  container.appendChild(stopsWrap);
+
+  renderStops(grad, resolveStops(grad));
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'btn btn-secondary btn-sm';
+  addBtn.style.marginTop = '5px';
+  addBtn.textContent = '+ Add Stop';
+  container.appendChild(addBtn);
+  addBtn.addEventListener('click', () => {
+    addStop(grad);
+    renderStops(grad, resolveStops(grad));
+    updateGradBar(grad, resolveStops(grad));
+  });
+}
+
+function renderStops(grad, stops) {
+  const wrap = document.getElementById('g-stops');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  stops.forEach((stop, i) => {
+    const color = stopColor(stop);
+    const opacity = stopOpacity(stop);
+    const offset = stop.getAttribute('offset') || (i===0?'0%':'100%');
+
+    const item = document.createElement('div');
+    item.className = 'stop-item';
+    item.innerHTML = `
+      <input type="color" class="s-col" value="${color}" title="Color">
+      <div style="flex:1">
+        <div class="sub-lbl">Offset</div>
+        <input type="text" class="s-off" value="${offset}">
+      </div>
+      <div style="width:52px">
+        <div class="sub-lbl">Alpha %</div>
+        <input type="number" class="s-opa" value="${Math.round(opacity*100)}" min="0" max="100">
+      </div>
+      <button class="btn btn-secondary btn-sm s-del" title="Remove" style="flex-shrink:0">✕</button>`;
+    wrap.appendChild(item);
+
+    const applyStop = () => {
+      const c = item.querySelector('.s-col').value;
+      const a = parseFloat(item.querySelector('.s-opa').value)/100;
+      applyStopStyle(stop, c, a);
+      updateGradBar(grad, stops);
+    };
+
+    item.querySelector('.s-col').addEventListener('input', applyStop);
+    item.querySelector('.s-opa').addEventListener('input', applyStop);
+    item.querySelector('.s-off').addEventListener('change', ev => {
+      stop.setAttribute('offset', ev.target.value);
+      updateGradBar(grad, stops);
+    });
+    item.querySelector('.s-del').addEventListener('click', () => {
+      if (stops.length <= 2) { alert('Need at least 2 stops.'); return; }
+      stop.parentNode.removeChild(stop);
+      renderStops(grad, resolveStops(grad));
+      updateGradBar(grad, resolveStops(grad));
+    });
+  });
+}
+
+// ── Section: Transform ────────────────────────────────────────────────────────
+function secTransform(el) {
+  const s = mkSec('Transform');
+  s.sec.classList.add('closed');
+  const transform = el.getAttribute('transform') || '';
+  s.body.innerHTML = `
+    <div class="prop-row">
+      <span class="lbl">Matrix</span>
+    </div>
+    <div style="margin-top:5px">
+      <input type="text" id="p-tr" value="${escAttr(transform)}" placeholder="translate(x,y) rotate(a) scale(s)">
+    </div>`;
+  s.body.querySelector('#p-tr').addEventListener('change', ev => {
+    const v = ev.target.value.trim();
+    if (v) el.setAttribute('transform', v);
+    else el.removeAttribute('transform');
+  });
+  return s.sec;
+}
+
+// ── Section: Mask / Clip ──────────────────────────────────────────────────────
+function secMask(el) {
+  const s = mkSec('Mask & Clip');
+  s.sec.classList.add('closed');
+  const mask = el.getAttribute('mask');
+  const clip = el.getAttribute('clip-path');
+  const filter = el.getAttribute('filter');
+
+  if (!mask && !clip && !filter) {
+    s.body.innerHTML = '<div style="font-size:11px;color:var(--text2)">No mask, clip, or filter on this element.</div>';
+  } else {
+    s.body.innerHTML = `
+      ${mask?`<div class="prop-row"><span class="lbl">Mask</span><span class="badge" style="max-width:150px;overflow:hidden;text-overflow:ellipsis">${escHtml(mask)}</span></div>`:''}
+      ${clip?`<div class="prop-row" style="margin-top:6px"><span class="lbl">Clip</span><span class="badge" style="max-width:150px;overflow:hidden;text-overflow:ellipsis">${escHtml(clip)}</span></div>`:''}
+      ${filter?`<div class="prop-row" style="margin-top:6px"><span class="lbl">Filter</span><span class="badge" style="max-width:150px;overflow:hidden;text-overflow:ellipsis">${escHtml(filter)}</span></div>`:''}
+      <div style="font-size:10px;color:var(--text2);margin-top:8px;line-height:1.5">
+        Masking and clipping references are preserved in the exported SVG. Use layer visibility to temporarily show masked regions.
+      </div>`;
+  }
+  return s.sec;
+}
+
+// ─── Export ────────────────────────────────────────────────────────────────────
+document.getElementById('btn-export').addEventListener('click', () => {
+  if (!svgRoot) return;
+  if (selEl) selEl.classList.remove('svg-sel');
+  const ser = new XMLSerializer();
+  let str = ser.serializeToString(svgRoot);
+  if (selEl) selEl.classList.add('svg-sel');
+  const blob = new Blob([str], {type:'image/svg+xml'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'edited-artwork.svg';
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+// ─── Gradient Utilities ───────────────────────────────────────────────────────
+function resolveStops(grad) {
+  let stops = [...grad.querySelectorAll('stop')];
+  if (!stops.length) {
+    const ref = (grad.getAttribute('xlink:href') || grad.getAttribute('href') || '').replace('#','');
+    if (ref) {
+      const refGrad = svgRoot.getElementById(ref);
+      if (refGrad) stops = [...refGrad.querySelectorAll('stop')];
+    }
+  }
+  return stops;
+}
+
+function stopColor(stop) {
+  const s = stop.getAttribute('style') || '';
+  const m = s.match(/stop-color:\s*([^;]+)/);
+  const c = m ? m[1].trim() : (stop.getAttribute('stop-color') || '#000000');
+  return toHex(c) || '#000000';
+}
+
+function stopOpacity(stop) {
+  const s = stop.getAttribute('style') || '';
+  const m = s.match(/stop-opacity:\s*([^;]+)/);
+  const v = m ? m[1].trim() : stop.getAttribute('stop-opacity');
+  return v !== null && v !== undefined ? parseFloat(v) : 1;
+}
+
+function applyStopStyle(stop, color, opacity) {
+  stop.setAttribute('style', `stop-color:${color};stop-opacity:${opacity}`);
+  stop.setAttribute('stop-color', color);
+  stop.setAttribute('stop-opacity', opacity);
+}
+
+function addStop(grad) {
+  const stops = resolveStops(grad);
+  const newStop = document.createElementNS('http://www.w3.org/2000/svg','stop');
+  const last = stops[stops.length-1];
+  const lastOff = parseFloat(last?.getAttribute('offset') || '100') / (last?.getAttribute('offset')?.includes('%') ? 100 : 1);
+  const newOff = Math.min(lastOff + 0.1, 1);
+  newStop.setAttribute('offset', Math.round(newOff*100) + '%');
+  applyStopStyle(newStop, '#ffffff', 1);
+  grad.appendChild(newStop);
+}
+
+function updateGradBar(grad, stops) {
+  const bar = document.getElementById('g-bar');
+  if (bar) bar.style.background = buildCSSGrad(grad, stops);
+}
+
+function buildCSSGrad(grad, stops) {
+  const css = stops.map(s => {
+    const c = stopColor(s);
+    const a = stopOpacity(s);
+    const off = s.getAttribute('offset') || '0%';
+    const r=parseInt(c.slice(1,3),16), g=parseInt(c.slice(3,5),16), b=parseInt(c.slice(5,7),16);
+    return `rgba(${r},${g},${b},${a}) ${off}`;
+  }).join(', ');
+  if (grad.tagName === 'linearGradient') {
+    const x1=parseFloat(grad.getAttribute('x1')||0), y1=parseFloat(grad.getAttribute('y1')||0);
+    const x2=parseFloat(grad.getAttribute('x2')||100), y2=parseFloat(grad.getAttribute('y2')||0);
+    const ang = Math.atan2(y2-y1, x2-x1)*180/Math.PI + 90;
+    return `linear-gradient(${ang}deg, ${css})`;
+  }
+  return `radial-gradient(circle at center, ${css})`;
+}
+
+function createGradient(el, type) {
+  let defs = svgRoot.querySelector('defs');
+  if (!defs) {
+    defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+    svgRoot.insertBefore(defs, svgRoot.firstChild);
+  }
+  const id = 'grad-' + Date.now();
+  const tag = type === 'linear' ? 'linearGradient' : 'radialGradient';
+  const grad = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  grad.id = id;
+  if (type === 'linear') {
+    grad.setAttribute('x1','0%'); grad.setAttribute('y1','0%');
+    grad.setAttribute('x2','100%'); grad.setAttribute('y2','0%');
+  } else {
+    grad.setAttribute('cx','50%'); grad.setAttribute('cy','50%');
+    grad.setAttribute('r','50%'); grad.setAttribute('fx','50%'); grad.setAttribute('fy','50%');
+  }
+  grad.setAttribute('gradientUnits','objectBoundingBox');
+  const s1 = document.createElementNS('http://www.w3.org/2000/svg','stop');
+  s1.setAttribute('offset','0%'); applyStopStyle(s1,'#7c6af7',1);
+  const s2 = document.createElementNS('http://www.w3.org/2000/svg','stop');
+  s2.setAttribute('offset','100%'); applyStopStyle(s2,'#e94560',1);
+  grad.append(s1, s2);
+  defs.appendChild(grad);
+  el.setAttribute('fill', `url(#${id})`);
+}
+
+function swapGradType(grad, newTag) {
+  if (grad.tagName === newTag) return grad;
+  const newGrad = document.createElementNS('http://www.w3.org/2000/svg', newTag);
+  for (const a of grad.attributes) {
+    if (!['x1','y1','x2','y2','cx','cy','r','fx','fy'].includes(a.name))
+      newGrad.setAttribute(a.name, a.value);
+  }
+  if (newTag === 'linearGradient') {
+    newGrad.setAttribute('x1','0%'); newGrad.setAttribute('y1','0%');
+    newGrad.setAttribute('x2','100%'); newGrad.setAttribute('y2','0%');
+  } else {
+    newGrad.setAttribute('cx','50%'); newGrad.setAttribute('cy','50%');
+    newGrad.setAttribute('r','50%'); newGrad.setAttribute('fx','50%'); newGrad.setAttribute('fy','50%');
+  }
+  resolveStops(grad).forEach(s => newGrad.appendChild(s.cloneNode(true)));
+  grad.parentNode.replaceChild(newGrad, grad);
+  return newGrad;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function mkSec(title) {
+  const sec = document.createElement('div');
+  sec.className = 'acc-sec';
+  const hdr = document.createElement('div');
+  hdr.className = 'acc-hdr';
+  hdr.innerHTML = `<span>${title}</span><span class="arr">▾</span>`;
+  const body = document.createElement('div');
+  body.className = 'acc-body';
+  hdr.addEventListener('click', () => sec.classList.toggle('closed'));
+  sec.append(hdr, body);
+  return { sec, body };
+}
+
+function getAttr(el, attr) {
+  let v = el.getAttribute(attr);
+  if (v) return v;
+  const style = el.getAttribute('style') || '';
+  const m = style.match(new RegExp(attr + ':\\s*([^;]+)'));
+  if (m) return m[1].trim();
+  try { v = getComputedStyle(el).getPropertyValue(attr); } catch(e){}
+  return v && v !== '' ? v : null;
+}
+
+function extractUrl(val) {
+  if (!val) return null;
+  const m = (val+'').match(/url\(#([^)]+)\)/);
+  return m ? m[1] : null;
+}
+
+function toHex(color) {
+  if (!color) return '#000000';
+  if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+  if (/^#[0-9a-f]{3}$/i.test(color)) {
+    const [,r,g,b] = color;
+    return '#' + [r+r, g+g, b+b].join('');
+  }
+  const c = document.createElement('canvas'); c.width=c.height=1;
+  const ctx = c.getContext('2d'); ctx.fillStyle = color; ctx.fillRect(0,0,1,1);
+  const [r,g,b] = ctx.getImageData(0,0,1,1).data;
+  return '#' + [r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+
+function computeAngle(x1,y1,x2,y2) {
+  const px1=parseFloat(x1)||0, py1=parseFloat(y1)||0;
+  const px2=parseFloat(x2)||100, py2=parseFloat(y2)||0;
+  return Math.round((Math.atan2(py2-py1, px2-px1)*180/Math.PI + 90 + 360) % 360);
+}
+
+function angToCoords(a) {
+  const r = (a-90)*Math.PI/180;
+  return {
+    x1: (50-Math.cos(r)*50).toFixed(1)+'%',
+    y1: (50-Math.sin(r)*50).toFixed(1)+'%',
+    x2: (50+Math.cos(r)*50).toFixed(1)+'%',
+    y2: (50+Math.sin(r)*50).toFixed(1)+'%'
+  };
+}
+
+function pct(v) { return Math.round(parseFloat(v)*100) + '%'; }
+function escAttr(s) { return (s||'').replace(/"/g,'&quot;'); }
+function escHtml(s) { return (s||'').replace(/[<>&"]/g, c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c])); }
+</script>
+</body>
+</html>
